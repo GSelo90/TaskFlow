@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow — Gestão de Tarefas</title>
+    <style>
+        :root {
+            --bg: #121417;
+            --surface: #1b1e23;
+            --surface-hover: #242830;
+            --border: #2f3540;
+            --title-blue: #7ab0f0;
+            --primary: #4a7ebb;
+            --primary-hover: #3b6ca6;
+            --danger: #ef5350;
+            --success: #3fb950;
+            --success-hover: #339e43;
+            --warning: #d29922;
+            --text: #e4e7ec;
+            --text-muted: #9aa3b2;
+            --radius: 10px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            padding: 30px 0 20px;
+        }
+        header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--title-blue);
+        }
+        header p {
+            color: var(--text-muted);
+            margin-top: 4px;
+            font-size: 0.95rem;
+        }
+
+        /* Cards */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        .card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 16px;
+            color: var(--title-blue);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Form */
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .form-group label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 10px 12px;
+            color: var(--text);
+            font-size: 0.9rem;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+        .form-group textarea {
+            resize: vertical;
+            min-height: 68px;
+        }
+        .form-group-full {
+            grid-column: 1 / -1;
+        }
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background: var(--primary);
+            color: #fff;
+        }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-secondary {
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+        .btn-secondary:hover {
+            background: var(--surface-hover);
+            color: var(--text);
+        }
+        .btn-edit {
+            background: transparent;
+            color: var(--title-blue);
+            border: 1px solid var(--primary);
+            padding: 6px 12px;
+            font-size: 0.8rem;
+        }
+        .btn-edit:hover { background: rgba(74, 126, 187, 0.14); }
+        .btn-danger {
+            background: transparent;
+            color: var(--danger);
+            border: 1px solid var(--danger);
+            padding: 6px 12px;
+            font-size: 0.8rem;
+        }
+        .btn-danger:hover { background: rgba(239, 83, 80, 0.12); }
+        .btn-success {
+            background: var(--success);
+            color: #0e1310;
+        }
+        .btn-success:hover { background: var(--success-hover); }
+        .actions-cell {
+            display: flex;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        /* Task Table */
+        .task-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+        .task-table th {
+            text-align: left;
+            padding: 10px 12px;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--border);
+        }
+        .task-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+        .task-table tr:hover td {
+            background: var(--surface-hover);
+        }
+
+        /* Badges */
+        .badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .badge-alta { background: rgba(239, 83, 80, 0.16); color: var(--danger); }
+        .badge-media { background: rgba(210, 153, 34, 0.16); color: var(--warning); }
+        .badge-baixa { background: rgba(63, 185, 80, 0.16); color: var(--success); }
+        .badge-a_fazer { background: rgba(74, 126, 187, 0.18); color: var(--title-blue); }
+        .badge-em_andamento { background: rgba(210, 153, 34, 0.16); color: var(--warning); }
+        .badge-concluida { background: rgba(63, 185, 80, 0.16); color: var(--success); }
+        .badge-cancelada { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
+
+        /* Results */
+        .results-hidden { display: none; }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+        .metric-card .value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--title-blue);
+        }
+        .metric-card .label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+        .metric-card.danger .value { color: var(--danger); }
+        .metric-card.success .value { color: var(--success); }
+
+        .results-section {
+            margin-bottom: 20px;
+        }
+        .results-section h3 {
+            font-size: 0.95rem;
+            margin-bottom: 10px;
+            color: var(--text-muted);
+        }
+
+        /* Status columns */
+        .status-columns {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 12px;
+        }
+        .status-column {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px;
+        }
+        .status-column h4 {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .status-column .count {
+            background: var(--surface-hover);
+            border-radius: 10px;
+            padding: 1px 8px;
+            font-size: 0.72rem;
+        }
+        .task-item {
+            background: var(--surface);
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            font-size: 0.85rem;
+        }
+        .task-item .task-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .task-item .task-desc {
+            font-size: 0.8rem;
+            color: var(--text);
+            opacity: 0.85;
+            margin-bottom: 6px;
+        }
+        .task-item .task-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        /* Responsavel table */
+        .resp-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+        .resp-table th {
+            text-align: left;
+            padding: 8px 12px;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            border-bottom: 1px solid var(--border);
+        }
+        .resp-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        /* Overdue */
+        .overdue-item {
+            background: rgba(239, 83, 80, 0.06);
+            border: 1px solid rgba(239, 83, 80, 0.25);
+            border-radius: 6px;
+            padding: 10px 14px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+        }
+        .overdue-hours {
+            color: var(--danger);
+            font-weight: 700;
+            font-size: 0.8rem;
+            white-space: nowrap;
+        }
+
+        /* Error */
+        .error-box {
+            background: rgba(239, 83, 80, 0.12);
+            border: 1px solid var(--danger);
+            border-radius: 8px;
+            padding: 14px 18px;
+            color: var(--danger);
+            font-size: 0.9rem;
+            margin-bottom: 16px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-muted);
+        }
+
+        /* Date ref row */
+        .ref-row {
+            display: flex;
+            align-items: flex-end;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .ref-row .form-group { flex: 0 0 260px; }
+
+        /* Modal */
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal-backdrop.open {
+            display: flex;
+        }
+        .modal-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            width: 100%;
+            max-width: 680px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        .modal-header h2 {
+            margin-bottom: 0;
+            color: var(--title-blue);
+        }
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 18px;
+        }
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            white-space: nowrap;
+        }
+        .desc-modal-meta {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+        }
+        .desc-modal-body {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 14px 16px;
+            color: var(--text);
+            font-size: 0.92rem;
+            white-space: pre-wrap;
+            word-break: break-word;
+            line-height: 1.6;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .form-grid { grid-template-columns: 1fr; }
+            .metrics-grid { grid-template-columns: 1fr 1fr; }
+            .status-columns { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>TaskFlow</h1>
+            <p>Gestão de Tarefas — Organização, Atribuição e Monitoramento de Prazos</p>
+        </header>
+
+        <!-- Add Task Form -->
+        <div class="card">
+            <h2>Adicionar Tarefa</h2>
+            <div id="form-error"></div>
+            <div class="form-grid" id="task-form">
+                <div class="form-group">
+                    <label>ID</label>
+                    <input type="text" id="f-id" placeholder="T001">
+                </div>
+                <div class="form-group">
+                    <label>Título</label>
+                    <input type="text" id="f-titulo" placeholder="Título da tarefa">
+                </div>
+                <div class="form-group">
+                    <label>Responsável</label>
+                    <input type="text" id="f-responsavel" placeholder="Nome do responsável">
+                </div>
+                <div class="form-group">
+                    <label>Prioridade</label>
+                    <select id="f-prioridade">
+                        <option value="ALTA">Alta</option>
+                        <option value="MEDIA" selected>Média</option>
+                        <option value="BAIXA">Baixa</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Data Criação</label>
+                    <input type="datetime-local" id="f-criacao">
+                </div>
+                <div class="form-group">
+                    <label>Data Prazo</label>
+                    <input type="datetime-local" id="f-prazo">
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select id="f-status">
+                        <option value="A_FAZER">A Fazer</option>
+                        <option value="EM_ANDAMENTO">Em Andamento</option>
+                        <option value="CONCLUIDA">Concluída</option>
+                        <option value="CANCELADA">Cancelada</option>
+                    </select>
+                </div>
+                <div class="form-group form-group-full">
+                    <label>Descrição</label>
+                    <textarea id="f-descricao" placeholder="Descreva os detalhes do que precisa ser feito"></textarea>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" onclick="adicionarTarefa()">Adicionar Tarefa</button>
+            </div>
+        </div>
+
+        <!-- Task List -->
+        <div class="card">
+            <h2>Tarefas Cadastradas <span id="task-count" style="color:var(--text-muted);font-weight:400;font-size:0.85rem;">(0)</span></h2>
+            <div id="task-list-empty" class="empty-state">
+                Nenhuma tarefa adicionada. Use o formulário acima para começar.
+            </div>
+            <div id="task-list-wrapper" style="display:none; overflow-x:auto;">
+                <table class="task-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Título</th>
+                            <th>Descrição</th>
+                            <th>Responsável</th>
+                            <th>Prioridade</th>
+                            <th>Criação</th>
+                            <th>Prazo</th>
+                            <th>Status</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="task-tbody"></tbody>
+                </table>
+            </div>
+            <div class="form-actions" id="organize-actions" style="display:none;">
+                <div class="ref-row" style="flex:1;">
+                    <div class="form-group">
+                        <label>Data de Referência (opcional)</label>
+                        <input type="datetime-local" id="f-referencia">
+                    </div>
+                    <button class="btn btn-success" onclick="organizarTarefas()">Organizar Tarefas</button>
+                    <button class="btn btn-danger" onclick="limparTudo()">Limpar Tudo</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-area" class="results-hidden">
+            <div id="error-container"></div>
+
+            <!-- Metrics -->
+            <div class="metrics-grid" id="metrics-grid"></div>
+
+            <!-- Tasks by Status -->
+            <div class="card results-section">
+                <h2>Tarefas por Status</h2>
+                <div class="status-columns" id="status-columns"></div>
+            </div>
+
+            <!-- Workload -->
+            <div class="card results-section">
+                <h2>Carga por Responsável</h2>
+                <div style="overflow-x:auto;">
+                    <table class="resp-table" id="resp-table">
+                        <thead>
+                            <tr>
+                                <th>Responsável</th>
+                                <th>Atribuídas</th>
+                                <th>Pendentes</th>
+                                <th>Concluídas</th>
+                                <th>Atrasadas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resp-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Overdue -->
+            <div class="card results-section" id="overdue-section">
+                <h2>Tarefas Atrasadas</h2>
+                <div id="overdue-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Task Modal -->
+    <div id="edit-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="edit-modal-title">Editar Tarefa</h2>
+                <button type="button" class="btn btn-secondary" onclick="fecharModalEdicao()">Fechar</button>
+            </div>
+            <div id="edit-error"></div>
+            <div class="form-grid" id="edit-form">
+                <div class="form-group">
+                    <label>ID</label>
+                    <input type="text" id="e-id">
+                </div>
+                <div class="form-group">
+                    <label>Título</label>
+                    <input type="text" id="e-titulo">
+                </div>
+                <div class="form-group">
+                    <label>Responsável</label>
+                    <input type="text" id="e-responsavel">
+                </div>
+                <div class="form-group">
+                    <label>Prioridade</label>
+                    <select id="e-prioridade">
+                        <option value="ALTA">Alta</option>
+                        <option value="MEDIA">Média</option>
+                        <option value="BAIXA">Baixa</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Data Criação</label>
+                    <input type="datetime-local" id="e-criacao">
+                </div>
+                <div class="form-group">
+                    <label>Data Prazo</label>
+                    <input type="datetime-local" id="e-prazo">
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select id="e-status">
+                        <option value="A_FAZER">A Fazer</option>
+                        <option value="EM_ANDAMENTO">Em Andamento</option>
+                        <option value="CONCLUIDA">Concluída</option>
+                        <option value="CANCELADA">Cancelada</option>
+                    </select>
+                </div>
+                <div class="form-group form-group-full">
+                    <label>Descrição</label>
+                    <textarea id="e-descricao"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalEdicao()">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="salvarEdicao()">Salvar Alterações</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Description View Modal -->
+    <div id="desc-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="desc-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="desc-modal-title">Descrição da Tarefa</h2>
+            </div>
+            <div id="desc-modal-meta" class="desc-modal-meta"></div>
+            <div id="desc-modal-body" class="desc-modal-body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="fecharModalDescricao()">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tarefas = [];
+        let indiceEmEdicao = null;
+
+        function agoraLocal() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            return now.toISOString().slice(0, 16);
+        }
+
+        function sincronizarMinimoPrazo(criacaoId, prazoId) {
+            const criacaoEl = document.getElementById(criacaoId);
+            const prazoEl = document.getElementById(prazoId);
+            if (criacaoEl.value) {
+                prazoEl.min = criacaoEl.value;
+            } else {
+                prazoEl.removeAttribute('min');
+            }
+        }
+
+        // Set default dates and bind min sync
+        document.getElementById('f-criacao').value = agoraLocal();
+        document.getElementById('f-prazo').value = '';
+        sincronizarMinimoPrazo('f-criacao', 'f-prazo');
+        document.getElementById('f-criacao').addEventListener('change', () => sincronizarMinimoPrazo('f-criacao', 'f-prazo'));
+        document.getElementById('e-criacao').addEventListener('change', () => sincronizarMinimoPrazo('e-criacao', 'e-prazo'));
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function formatDate(iso) {
+            if (!iso) return '—';
+            const d = new Date(iso);
+            return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+        }
+
+        function formatDateShort(iso) {
+            if (!iso) return '—';
+            const d = new Date(iso);
+            return d.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + ' ' + d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+        }
+
+        function badgePrioridade(p) {
+            const cls = {ALTA:'badge-alta', MEDIA:'badge-media', BAIXA:'badge-baixa'};
+            return `<span class="badge ${cls[p] || ''}">${escapeHtml(p)}</span>`;
+        }
+
+        function badgeStatus(s) {
+            const cls = {A_FAZER:'badge-a_fazer', EM_ANDAMENTO:'badge-em_andamento', CONCLUIDA:'badge-concluida', CANCELADA:'badge-cancelada'};
+            const labels = {A_FAZER:'A Fazer', EM_ANDAMENTO:'Em Andamento', CONCLUIDA:'Concluída', CANCELADA:'Cancelada'};
+            return `<span class="badge ${cls[s] || ''}">${labels[s] || escapeHtml(s)}</span>`;
+        }
+
+        function mostrarErro(containerId, mensagem) {
+            const el = document.getElementById(containerId);
+            el.innerHTML = mensagem ? `<div class="error-box">${escapeHtml(mensagem)}</div>` : '';
+        }
+
+        function lerFormulario(prefixo) {
+            return {
+                id: document.getElementById(`${prefixo}-id`).value.trim(),
+                titulo: document.getElementById(`${prefixo}-titulo`).value.trim(),
+                descricao: document.getElementById(`${prefixo}-descricao`).value.trim(),
+                responsavel: document.getElementById(`${prefixo}-responsavel`).value.trim(),
+                prioridade: document.getElementById(`${prefixo}-prioridade`).value,
+                criacao: document.getElementById(`${prefixo}-criacao`).value,
+                prazo: document.getElementById(`${prefixo}-prazo`).value,
+                status: document.getElementById(`${prefixo}-status`).value,
+            };
+        }
+
+        function validarDadosFormulario(dados, ignorarIndice = -1) {
+            if (!dados.id || !dados.titulo || !dados.descricao || !dados.responsavel || !dados.criacao || !dados.prazo) {
+                return 'Preencha todos os campos obrigatórios (incluindo título, descrição e datas).';
+            }
+
+            const idDuplicado = tarefas.some((t, idx) => idx !== ignorarIndice && t.id === dados.id);
+            if (idDuplicado) {
+                return `Já existe uma tarefa cadastrada com o ID '${dados.id}'.`;
+            }
+
+            if (new Date(dados.prazo) < new Date(dados.criacao)) {
+                return 'A data de prazo não pode ser anterior à data de criação.';
+            }
+
+            return null;
+        }
+
+        function construirTarefa(dados) {
+            return {
+                id: dados.id,
+                titulo: dados.titulo,
+                descricao: dados.descricao,
+                responsavel: dados.responsavel,
+                prioridade: dados.prioridade,
+                data_criacao: dados.criacao.length === 16 ? dados.criacao + ':00' : dados.criacao,
+                data_prazo: dados.prazo.length === 16 ? dados.prazo + ':00' : dados.prazo,
+                status: dados.status,
+            };
+        }
+
+        function adicionarTarefa() {
+            const dados = lerFormulario('f');
+            const erro = validarDadosFormulario(dados);
+
+            if (erro) {
+                mostrarErro('form-error', erro);
+                return;
+            }
+
+            mostrarErro('form-error', '');
+            tarefas.push(construirTarefa(dados));
+            renderTaskList();
+
+            // Reset form (keep criacao as now)
+            document.getElementById('f-id').value = '';
+            document.getElementById('f-titulo').value = '';
+            document.getElementById('f-descricao').value = '';
+            document.getElementById('f-responsavel').value = '';
+            document.getElementById('f-prazo').value = '';
+            document.getElementById('f-criacao').value = agoraLocal();
+            sincronizarMinimoPrazo('f-criacao', 'f-prazo');
+            document.getElementById('f-id').focus();
+        }
+
+        function abrirModalEdicao(idx) {
+            const t = tarefas[idx];
+            if (!t) return;
+
+            indiceEmEdicao = idx;
+            mostrarErro('edit-error', '');
+
+            document.getElementById('e-id').value = t.id;
+            document.getElementById('e-titulo').value = t.titulo;
+            document.getElementById('e-descricao').value = t.descricao || '';
+            document.getElementById('e-responsavel').value = t.responsavel;
+            document.getElementById('e-prioridade').value = t.prioridade;
+            document.getElementById('e-criacao').value = t.data_criacao.slice(0, 16);
+            document.getElementById('e-prazo').value = t.data_prazo.slice(0, 16);
+            document.getElementById('e-status').value = t.status;
+            sincronizarMinimoPrazo('e-criacao', 'e-prazo');
+
+            document.getElementById('edit-modal').classList.add('open');
+            document.getElementById('e-titulo').focus();
+        }
+
+        function fecharModalEdicao() {
+            indiceEmEdicao = null;
+            mostrarErro('edit-error', '');
+            document.getElementById('edit-modal').classList.remove('open');
+        }
+
+        function salvarEdicao() {
+            if (indiceEmEdicao === null) return;
+
+            const dados = lerFormulario('e');
+            const erro = validarDadosFormulario(dados, indiceEmEdicao);
+
+            if (erro) {
+                mostrarErro('edit-error', erro);
+                return;
+            }
+
+            tarefas[indiceEmEdicao] = construirTarefa(dados);
+            fecharModalEdicao();
+            renderTaskList();
+
+            const resultsArea = document.getElementById('results-area');
+            if (!resultsArea.classList.contains('results-hidden')) {
+                organizarTarefas();
+            }
+        }
+
+        function removerTarefa(idx) {
+            tarefas.splice(idx, 1);
+            renderTaskList();
+
+            const resultsArea = document.getElementById('results-area');
+            if (tarefas.length === 0) {
+                resultsArea.classList.add('results-hidden');
+            } else if (!resultsArea.classList.contains('results-hidden')) {
+                organizarTarefas();
+            }
+        }
+
+        function renderTaskList() {
+            const count = document.getElementById('task-count');
+            const empty = document.getElementById('task-list-empty');
+            const wrapper = document.getElementById('task-list-wrapper');
+            const actions = document.getElementById('organize-actions');
+            const tbody = document.getElementById('task-tbody');
+
+            count.textContent = `(${tarefas.length})`;
+
+            if (tarefas.length === 0) {
+                empty.style.display = 'block';
+                wrapper.style.display = 'none';
+                actions.style.display = 'none';
+                return;
+            }
+
+            empty.style.display = 'none';
+            wrapper.style.display = 'block';
+            actions.style.display = 'flex';
+
+            tbody.innerHTML = tarefas.map((t, i) => `
+                <tr>
+                    <td><strong>${escapeHtml(t.id)}</strong></td>
+                    <td>${escapeHtml(t.titulo)}</td>
+                    <td>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="abrirModalDescricao(${i})">Ver descrição</button>
+                    </td>
+                    <td>${escapeHtml(t.responsavel)}</td>
+                    <td>${badgePrioridade(t.prioridade)}</td>
+                    <td style="white-space:nowrap;">${formatDateShort(t.data_criacao)}</td>
+                    <td style="white-space:nowrap;">${formatDateShort(t.data_prazo)}</td>
+                    <td>${badgeStatus(t.status)}</td>
+                    <td>
+                        <div class="actions-cell">
+                            <button type="button" class="btn btn-edit" onclick="abrirModalEdicao(${i})">Editar</button>
+                            <button type="button" class="btn btn-danger" onclick="removerTarefa(${i})">Remover</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function organizarTarefas() {
+            const resultsArea = document.getElementById('results-area');
+            const errorContainer = document.getElementById('error-container');
+            errorContainer.innerHTML = '';
+
+            const refInput = document.getElementById('f-referencia').value;
+            const body = { tarefas };
+            if (refInput) {
+                body.data_referencia = refInput + ':00';
+            }
+
+            try {
+                const resp = await fetch('/api/organizar/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+
+                const data = await resp.json();
+
+                if (!resp.ok) {
+                    errorContainer.innerHTML = `<div class="error-box">${escapeHtml(data.erro)}</div>`;
+                    resultsArea.classList.remove('results-hidden');
+                    return;
+                }
+
+                renderResults(data);
+                resultsArea.classList.remove('results-hidden');
+                resultsArea.scrollIntoView({ behavior: 'smooth' });
+
+            } catch (err) {
+                errorContainer.innerHTML = `<div class="error-box">Erro de conexão: ${escapeHtml(err.message)}</div>`;
+                resultsArea.classList.remove('results-hidden');
+            }
+        }
+
+        function renderResults(data) {
+            // Metrics
+            const grid = document.getElementById('metrics-grid');
+            const atrasadas = data.tarefas_atrasadas ? data.tarefas_atrasadas.length : 0;
+            grid.innerHTML = `
+                <div class="metric-card">
+                    <div class="value">${data.total_tarefas}</div>
+                    <div class="label">Total de Tarefas</div>
+                </div>
+                <div class="metric-card success">
+                    <div class="value">${data.taxa_conclusao_percentual.toFixed(1)}%</div>
+                    <div class="label">Taxa de Conclusão</div>
+                </div>
+                <div class="metric-card ${atrasadas > 0 ? 'danger' : 'success'}">
+                    <div class="value">${atrasadas}</div>
+                    <div class="label">Atrasadas</div>
+                </div>
+                <div class="metric-card">
+                    <div class="value">${Object.keys(data.carga_por_responsavel).length}</div>
+                    <div class="label">Responsáveis</div>
+                </div>
+            `;
+
+            // Status columns
+            const statusCols = document.getElementById('status-columns');
+            const statusOrder = ['A_FAZER', 'EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'];
+            let colsHtml = '';
+            for (const st of statusOrder) {
+                const items = (data.tarefas_por_status[st] || []);
+                if (items.length === 0 && !data.tarefas_por_status[st]) continue;
+                colsHtml += `
+                    <div class="status-column">
+                        <h4>${badgeStatus(st)} <span class="count">${items.length}</span></h4>
+                        ${items.map(t => `
+                            <div class="task-item">
+                                <div class="task-title">${escapeHtml(t.titulo)}</div>
+                                <div class="task-desc">${escapeHtml(t.descricao)}</div>
+                                <div class="task-meta">Responsável: ${escapeHtml(t.responsavel)} · Prazo: ${formatDateShort(t.data_prazo)} · ${badgePrioridade(t.prioridade)}</div>
+                            </div>
+                        `).join('')}
+                        ${items.length === 0 ? '<div style="color:var(--text-muted);font-size:0.8rem;">Nenhuma tarefa</div>' : ''}
+                    </div>
+                `;
+            }
+            statusCols.innerHTML = colsHtml;
+
+            // Workload table
+            const respTbody = document.getElementById('resp-tbody');
+            let respHtml = '';
+            for (const [nome, carga] of Object.entries(data.carga_por_responsavel)) {
+                respHtml += `
+                    <tr>
+                        <td><strong>${escapeHtml(nome)}</strong></td>
+                        <td>${carga.total_atribuidas}</td>
+                        <td>${carga.pendentes}</td>
+                        <td style="color:var(--success);">${carga.concluidas}</td>
+                        <td style="color:${carga.atrasadas > 0 ? 'var(--danger)' : 'var(--text)'}; font-weight:${carga.atrasadas > 0 ? '700' : '400'};">${carga.atrasadas}</td>
+                    </tr>
+                `;
+            }
+            respTbody.innerHTML = respHtml;
+
+            // Overdue
+            const overdueSection = document.getElementById('overdue-section');
+            const overdueList = document.getElementById('overdue-list');
+            if (data.tarefas_atrasadas && data.tarefas_atrasadas.length > 0) {
+                overdueSection.style.display = 'block';
+                overdueList.innerHTML = data.tarefas_atrasadas.map(t => `
+                    <div class="overdue-item">
+                        <div>
+                            <strong>${escapeHtml(t.titulo)}</strong>
+                            <div style="font-size:0.82rem;color:var(--text);opacity:0.85;">${escapeHtml(t.descricao)}</div>
+                            <div style="font-size:0.78rem;color:var(--text-muted);">Responsável: ${escapeHtml(t.responsavel)} · Prazo: ${formatDate(t.data_prazo)}</div>
+                        </div>
+                        <div class="overdue-hours">${t.horas_atraso.toFixed(1)}h de atraso</div>
+                    </div>
+                `).join('');
+            } else {
+                overdueSection.style.display = 'none';
+            }
+        }
+
+        function limparTudo() {
+            if (!confirm('Deseja remover todas as tarefas?')) return;
+            tarefas = [];
+            renderTaskList();
+            document.getElementById('results-area').classList.add('results-hidden');
+        }
+
+        // Allow Enter to add task (except inside textarea)
+        document.getElementById('task-form').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+                adicionarTarefa();
+            }
+        });
+
+        function abrirModalDescricao(idx) {
+            const t = tarefas[idx];
+            if (!t) return;
+
+            document.getElementById('desc-modal-title').textContent = `Descrição — ${t.titulo}`;
+            document.getElementById('desc-modal-meta').textContent = `ID: ${t.id} · Responsável: ${t.responsavel}`;
+            document.getElementById('desc-modal-body').textContent = t.descricao;
+            document.getElementById('desc-modal').classList.add('open');
+        }
+
+        function fecharModalDescricao() {
+            document.getElementById('desc-modal').classList.remove('open');
+        }
+
+        // Modal close on backdrop click or Escape
+        document.getElementById('edit-modal').addEventListener('click', function(e) {
+            if (e.target === this) fecharModalEdicao();
+        });
+        document.getElementById('desc-modal').addEventListener('click', function(e) {
+            if (e.target === this) fecharModalDescricao();
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                if (document.getElementById('edit-modal').classList.contains('open')) {
+                    fecharModalEdicao();
+                }
+                if (document.getElementById('desc-modal').classList.contains('open')) {
+                    fecharModalDescricao();
+                }
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# Python cache e build
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Django / Banco local / Logs
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+*.log
+local_settings.py
+staticfiles/
+media/
+
+# Variáveis de ambiente
+.env
+.env.*
+
+# IDEs e editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+
+# Artefatos temporários / cobertura
+.coverage
+htmlcov/
+.pytest_cache/
