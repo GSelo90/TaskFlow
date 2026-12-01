@@ -9,6 +9,7 @@ import json
 import logging
 from typing import Any
 
+from django.db import OperationalError, connection
 from django.http import JsonResponse, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
@@ -78,3 +79,23 @@ def organizar_tarefas_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"erro": str(exc)}, status=422)
 
     return JsonResponse(resultado, status=200, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def health_view(request: HttpRequest) -> JsonResponse:
+    """Endpoint de liveness probe para Docker e Kubernetes."""
+    return JsonResponse({"status": "ok"}, status=200)
+
+
+@require_GET
+def ready_view(request: HttpRequest) -> JsonResponse:
+    """Endpoint de readiness probe verificando conectividade com o banco."""
+    try:
+        connection.ensure_connection()
+    except OperationalError as exc:
+        logger.error("Falha na verificação de prontidão do banco: %s", exc)
+        return JsonResponse(
+            {"status": "unavailable", "database": "error"},
+            status=503,
+        )
+    return JsonResponse({"status": "ready", "database": "ok"}, status=200)

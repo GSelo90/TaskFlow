@@ -31,15 +31,28 @@ O TaskFlow centraliza o cadastro, a edição, a validação e a consolidação d
 ```text
 TaskFlow/
 ├── manage.py                         # Utilitário CLI do Django
-├── requirements.txt                  # Dependência principal (Django>=5.0,<7.0)
-├── db.sqlite3                        # Banco SQLite padrão (admin/auth/sessions)
+├── requirements.txt                  # Dependências (Django, Gunicorn, WhiteNoise, Psycopg)
+├── Dockerfile                        # Build multi-stage com usuário não-root (UID 1000)
+├── .dockerignore                     # Exclusões do contexto de build Docker
+├── docker-entrypoint.sh              # Entrypoint (migrações opcionais via RUN_MIGRATIONS)
+├── compose.yaml                      # Orquestração local (TaskFlow + PostgreSQL 16)
+├── .env.example                      # Modelo de variáveis de ambiente para Docker Compose
 ├── README.md                         # Documentação do projeto
+├── k8s/                              # Manifestos Kubernetes (Minikube)
+│   ├── 00-namespace.yaml             # Namespace isolado (taskflow)
+│   ├── 01-configmap.yaml             # Variáveis não sensíveis (12-Factor)
+│   ├── 02-secret.yaml                # Credenciais e SECRET_KEY
+│   ├── 03-postgres.yaml              # PVC (1Gi), Service ClusterIP e StatefulSet PostgreSQL
+│   ├── 04-web-deployment.yaml        # Deployment (2 réplicas), initContainers e probes
+│   ├── 05-web-service.yaml           # Service ClusterIP (porta 80 -> 8000)
+│   ├── 06-ingress.yaml               # Ingress NGINX (host taskflow.local)
+│   └── 07-hpa.yaml                   # HorizontalPodAutoscaler (2 a 5 réplicas por CPU)
 ├── taskflow/                         # Configurações globais do projeto Django
 │   ├── __init__.py
 │   ├── asgi.py                       # Ponto de entrada ASGI
-│   ├── settings.py                   # Configurações (INSTALLED_APPS inclui 'tasks')
-│   ├── urls.py                       # Rotas raiz ('/', '/admin/', '/api/')
-│   └── wsgi.py                       # Ponto de entrada WSGI
+│   ├── settings.py                   # Configurações 12-Factor (PostgreSQL no container / SQLite local)
+│   ├── urls.py                       # Rotas raiz ('/', '/health/', '/ready/', '/admin/', '/api/')
+│   └── wsgi.py                       # Ponto de entrada WSGI (Gunicorn)
 └── tasks/                            # App principal de gestão de tarefas
     ├── __init__.py
     ├── admin.py
@@ -47,7 +60,7 @@ TaskFlow/
     ├── models.py                     # Reservado para modelos ORM futuros
     ├── organizer.py                  # Núcleo de regras de negócio e consolidação
     ├── urls.py                       # Rota 'organizar/'
-    ├── views.py                      # Views HTTP (index_view e organizar_tarefas_view)
+    ├── views.py                      # Views HTTP (index, organizar, health e ready)
     ├── migrations/
     │   └── __init__.py
     └── templates/
@@ -127,6 +140,10 @@ Cada item da lista recebida por `organizar_tarefas` deve ser um dicionário cont
   * **HTTP 200:** Retorna o dicionário consolidado em JSON.
   * **HTTP 400:** Corpo JSON inválido ou campo `tarefas` não é uma lista.
   * **HTTP 422:** Violação de regra de negócio (`ValueError` levantado por `organizar_tarefas`).
+* **`health_view(request: HttpRequest) -> JsonResponse`** (`GET /health/`)
+  * Endpoint de *liveness probe*: retorna HTTP 200 (`{"status": "ok"}`) confirmando que o processo WSGI está ativo.
+* **`ready_view(request: HttpRequest) -> JsonResponse`** (`GET /ready/`)
+  * Endpoint de *readiness probe*: valida a conexão ativa com o banco de dados (`connection.ensure_connection()`), retornando HTTP 200 (`{"status": "ready", "database": "ok"}`) ou HTTP 503 caso o banco esteja indisponível.
 
 ---
 
@@ -142,15 +159,48 @@ Template único em HTML, CSS (paleta grafite escuro com títulos em azulado, man
 
 ---
 
-## Como Executar Localmente
+## Arquitetura de Conteinerização e Orquestração (Docker & Kubernetes)
+
+O projeto segue os princípios **12-Factor App** para garantir portabilidade entre desenvolvimento local, Docker Compose e Kubernetes:
+
+```mermaid
+flowchart LR
+    User["Navegador / Cliente API"] --> Ingress["Ingress (NGINX)"]
+    Ingress --> SvcWeb["Service ClusterIP (taskflow-web:80)"]
+    SvcWeb --> Pod1["Pod Django + Gunicorn (Réplica 1)"]
+    SvcWeb --> Pod2["Pod Django + Gunicorn (Réplica 2)"]
+    Pod1 --> SvcDB["Service ClusterIP (taskflow-db:5432)"]
+    Pod2 --> SvcDB
+    SvcDB --> PG["StatefulSet PostgreSQL"]
+    PG --> PVC["PersistentVolumeClaim (postgres-pvc)"]
+```
+
+### Principais Decisões Arquiteturais
+
+* **Imagem Multi-stage e Usuário Não-Root (`Dockerfile`):** Baseada em `python:3.13-slim`, separa o estágio de build de dependências (`/opt/venv`) do runtime final e executa o Gunicorn com UID/GID `1000:1000` (compatível com `runAsNonRoot: true` no Kubernetes).
+* **Servidor WSGI + Estáticos (`Gunicorn` + `WhiteNoise`):** Substitui o `runserver` de desenvolvimento por múltiplos workers WSGI e serve arquivos estáticos diretamente pelo container quando `DJANGO_DEBUG=False`.
+* **Desacoplamento de Banco (PostgreSQL em Container Separado):** Em `taskflow/settings.py`, a aplicação usa PostgreSQL automaticamente quando `DB_HOST` está definido e mantém SQLite como fallback local. Isso permite escalar os Pods da aplicação horizontalmente sem conflito de escrita do SQLite.
+* **Persistência e Orquestração no Kubernetes (`k8s/`):**
+  * `Namespace` (`taskflow`) para isolamento lógico;
+  * `ConfigMap` e `Secret` para injetar configurações e credenciais fora da imagem;
+  * `StatefulSet` + `PersistentVolumeClaim` (`1Gi`) + `Service` interno (`ClusterIP`) para o PostgreSQL, isolado de acesso externo;
+  * `Deployment` (`taskflow-web`) com 2 réplicas, `RollingUpdate` (`maxUnavailable: 0`), `initContainers` (`wait-for-db` + `migrate`), `readinessProbe` (`/ready/`), `livenessProbe` (`/health/`) e `resources`;
+  * `Ingress` (NGINX) e `HorizontalPodAutoscaler` (escala de 2 a 5 réplicas ao atingir 70% de uso de CPU).
+
+---
+
+## Como Executar
+
+### Opção 1 — Execução Local (Python + SQLite)
 
 1. **Acesse a pasta do projeto e ative o ambiente virtual:**
    ```bash
    cd TaskFlow
+   python3 -m venv .venv
    source .venv/bin/activate
    ```
 
-2. **Instale as dependências (caso ainda não estejam instaladas):**
+2. **Instale as dependências:**
    ```bash
    pip install -r requirements.txt
    ```
@@ -165,10 +215,93 @@ Template único em HTML, CSS (paleta grafite escuro com títulos em azulado, man
    python manage.py runserver
    ```
 
-5. **Acesse no navegador:**
-   ```text
-   http://127.0.0.1:8000/
+5. **Acesse no navegador:** `http://127.0.0.1:8000/`
+
+---
+
+### Opção 2 — Execução com Docker e Docker Compose (TaskFlow + PostgreSQL)
+
+> **Pré-requisito:** Docker Desktop em execução. Não é necessário ativar `.venv` nem instalar dependências Python no host.
+
+1. **(Opcional) Crie um arquivo `.env` a partir do modelo:**
+   ```bash
+   cp .env.example .env
    ```
+
+2. **Suba os containers com build:**
+   ```bash
+   docker compose up --build
+   ```
+
+3. **Valide os endpoints:**
+   * Interface web: `http://localhost:8000/`
+   * Liveness: `http://localhost:8000/health/` (`{"status": "ok"}`)
+   * Readiness (conexão com PostgreSQL): `http://localhost:8000/ready/` (`{"status": "ready", "database": "ok"}`)
+
+4. **Para encerrar os containers:**
+   ```bash
+   docker compose down
+   ```
+
+---
+
+### Opção 3 — Orquestração com Kubernetes (Minikube + Docker Hub)
+
+> **Pré-requisitos:** Docker Desktop, `kubectl` e `minikube` (`brew install minikube`).
+
+#### A) Executar a aplicação no Kubernetes (usuário comum / avaliador)
+
+Não é necessário fazer `docker login`, `docker build` nem `docker push`: o manifesto [04-web-deployment.yaml](k8s/04-web-deployment.yaml) já aponta para a imagem pública `diogolucena1/taskflow:1.0.0` no Docker Hub, que o Kubernetes baixa automaticamente.
+
+1. **Inicie o Minikube e habilite Ingress e Metrics Server (para o HPA):**
+   ```bash
+   minikube start --driver=docker
+   minikube addons enable ingress
+   minikube addons enable metrics-server
+   ```
+
+2. **Aplique todos os manifestos Kubernetes e acompanhe os Pods:**
+   ```bash
+   kubectl apply -f k8s/
+   kubectl get pods -n taskflow -w
+   ```
+   Aguarde `postgres-0` e as 2 réplicas `taskflow-web-...` ficarem com `STATUS: Running` e `READY: 1/1` (`Ctrl + C` para sair).
+
+3. **Acesse a aplicação:**
+   * **Via `port-forward` (mais rápido):**
+     ```bash
+     kubectl port-forward -n taskflow svc/taskflow-web 8080:80
+     ```
+     Acesse `http://localhost:8080/` e `http://localhost:8080/ready/`.
+   * **Via `Ingress` (`http://taskflow.local`):** mantenha `minikube tunnel` rodando em outro terminal e adicione `127.0.0.1 taskflow.local` ao `/etc/hosts`.
+
+4. **Comandos úteis para validação (HPA, auto-recuperação e persistência):**
+   ```bash
+   # Verificar métricas de CPU e estado do autoscaler
+   kubectl get hpa -n taskflow
+
+   # Simular falha de uma réplica e observar o Deployment recriando o Pod
+   kubectl delete pod -n taskflow -l app=taskflow-web --wait=false
+   kubectl get pods -n taskflow -w
+
+   # Pausar o cluster ao finalizar os testes
+   minikube stop
+   ```
+
+#### B) Publicar uma nova imagem (apenas se você alterar o código)
+
+Caso modifique o código-fonte e queira distribuir sua própria versão pelo Docker Hub:
+
+```bash
+docker login -u <SEU_USUARIO_DOCKERHUB>
+docker build -t <SEU_USUARIO_DOCKERHUB>/taskflow:1.0.0 .
+docker push <SEU_USUARIO_DOCKERHUB>/taskflow:1.0.0
+```
+*(Para publicar imagem compatível com Mac Apple Silicon `arm64` e PCs Intel/AMD `amd64` simultaneamente:)*
+```bash
+docker buildx build --platform linux/amd64,linux/arm64 -t <SEU_USUARIO_DOCKERHUB>/taskflow:1.0.0 --push .
+```
+Depois, atualize o campo `image:` em `k8s/04-web-deployment.yaml` para `<SEU_USUARIO_DOCKERHUB>/taskflow:1.0.0` e reaplique com `kubectl apply -f k8s/`.
 
 ### Exemplo de Uso Direto da API (`POST /api/organizar/`)
 

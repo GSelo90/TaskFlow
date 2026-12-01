@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taskflow-config
+  namespace: taskflow
+data:
+  DJANGO_DEBUG: "False"
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,taskflow.local"
+  DJANGO_CSRF_TRUSTED_ORIGINS: "http://taskflow.local,http://localhost"
+  DB_NAME: "taskflow"
+  DB_HOST: "taskflow-db"
+  DB_PORT: "5432"
+  LOG_LEVEL: "INFO"
